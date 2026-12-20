@@ -1,0 +1,56 @@
+name: Extract MOND source ZIP
+
+on:
+  push:
+    paths:
+      - 'mond-3_1.zip'
+      - '.github/workflows/extract-mond-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Extract uploaded source archive
+        run: |
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import shutil
+
+          archive = Path("mond-3_1.zip")
+          if not archive.exists():
+              raise SystemExit("mond-3_1.zip not found")
+          target = Path(".")
+          with ZipFile(archive) as z:
+              for info in z.infolist():
+                  p = Path(info.filename)
+                  if p.is_absolute() or ".." in p.parts:
+                      raise SystemExit(f"Unsafe archive path: {info.filename}")
+              z.extractall(target)
+
+          # Remove only an empty wrapper folder named mond-3_1 if extraction created it;
+          # preserve all source paths and the uploaded ZIP.
+          print("Archive entries extracted:", len(z.infolist()))
+          PY
+
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No extracted changes to commit."
+          else
+            git commit -m "Extract uploaded MOND source archive"
+            git push origin HEAD:main
+          fi
